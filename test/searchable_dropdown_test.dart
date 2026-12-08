@@ -34,6 +34,41 @@ void main() {
     expect(selected?.label, 'Bob');
   });
 
+  testWidgets('opens with in-panel loading while remote fetch is pending',
+      (tester) async {
+    var searchCalls = 0;
+    final items = <DropdownItem<dynamic>>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return SearchableDropdown(
+                hintText: 'Pick',
+                items: items,
+                isLoading: false,
+                loadingText: 'Loading users…',
+                onSearch: (_) {
+                  searchCalls++;
+                },
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Pick'));
+    // One frame: overlay hosts after layout; do not wait for network.
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Loading users…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    expect(searchCalls, 1);
+  });
+
   testWidgets('debounce delays onSearch', (tester) async {
     final items = <DropdownItem<dynamic>>[];
     var searchCalls = 0;
@@ -53,7 +88,10 @@ void main() {
     );
 
     await tester.tap(find.text('Search'));
-    await tester.pumpAndSettle();
+    // Avoid pumpAndSettle: an empty remote open shows an indeterminate
+    // progress indicator that never reaches a settled frame.
+    await tester.pump();
+    await tester.pump();
 
     final callsAfterOpen = searchCalls;
 

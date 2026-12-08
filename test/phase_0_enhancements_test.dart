@@ -60,15 +60,17 @@ void main() {
     );
 
     await tester.tap(find.text('Pick'));
-    await tester.pumpAndSettle();
+    // Indeterminate open-loading spinner never settles.
+    await tester.pump();
+    await tester.pump();
     queries.clear();
 
     await tester.enterText(find.byType(TextField), 'ab');
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(queries, isEmpty);
 
     await tester.enterText(find.byType(TextField), 'abc');
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(queries, contains('abc'));
   });
 }

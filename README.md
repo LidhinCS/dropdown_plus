@@ -38,7 +38,12 @@ import 'package:dropdown_plus_bloc/typed.dart';             // typed API + contr
 
 ---
 
-## What's new in 1.6.0
+## What's new in 1.6.1
+
+- **Open loading** — empty remote menus open immediately with an in-panel loader (no frozen tap while fetching).
+- Bottom-of-screen cascade / overlay panels flip upward and clamp height to avoid overflow.
+
+### Also in 1.6.0
 
 - **`CascadeDropdown`** — hierarchical picker with `CascadeMenuItem` trees and optional `leading` icons.
 - **`view: CascadeView.auto | .web | .mobile`** — fly-out on desktop/web, drill-down on phones (or force either).
@@ -70,7 +75,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ```yaml
 dependencies:
-  dropdown_plus_bloc: ^1.6.0
+  dropdown_plus_bloc: ^1.6.1
 ```
 
 ```bash

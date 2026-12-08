@@ -267,14 +267,22 @@ class _SearchableDropdownPlusState<C extends BlocBase<S>, S>
   @override
   Future<void> openMenu() async {
     if (!widget.enabled || _isOpen) return;
-    setState(() => _isOpen = true);
+    // Open immediately with an in-panel loader when there is nothing to show
+    // yet, so a slow internet check / fetch never feels like a frozen tap.
+    setState(() {
+      _isOpen = true;
+      if (_items.isEmpty) _isLoading = true;
+    });
     await _onOpened();
   }
 
   @override
   void closeMenu() {
     if (!_isOpen) return;
-    setState(() => _isOpen = false);
+    setState(() {
+      _isOpen = false;
+      if (_items.isEmpty) _isLoading = false;
+    });
     _searchController.clear();
   }
 
@@ -320,9 +328,12 @@ class _SearchableDropdownPlusState<C extends BlocBase<S>, S>
     if (online) {
       _searchController.clear();
       widget.onSearch('');
-    } else if (_cache.isNotEmpty) {
-      setState(() => _items = _cache);
+      return;
     }
+    setState(() {
+      _isLoading = false;
+      if (_cache.isNotEmpty) _items = _cache;
+    });
   }
 
   Future<void> _handleTriggerTap() async {

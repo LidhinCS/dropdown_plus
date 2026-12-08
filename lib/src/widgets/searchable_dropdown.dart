@@ -123,6 +123,8 @@ class _SearchableDropdownState extends State<SearchableDropdown>
   List<DropdownItem<dynamic>> _items = [];
   List<DropdownItem<dynamic>> _cache = [];
   bool _isOpen = false;
+  /// True after open while waiting for the first remote [items]/[isLoading].
+  bool _pendingOpenFetch = false;
   DropdownItem<dynamic>? _selected;
   final TextEditingController _searchController = TextEditingController();
   late DebouncedCallback _debouncedSearch;
@@ -166,6 +168,9 @@ class _SearchableDropdownState extends State<SearchableDropdown>
         oldWidget.isLoading != widget.isLoading) {
       setState(() {
         _items = List.from(widget.items);
+        if (widget.items.isNotEmpty || widget.isLoading) {
+          _pendingOpenFetch = false;
+        }
         if (widget.items.isNotEmpty &&
             (_searchController.text.isEmpty || _cache.isEmpty)) {
           _cache = List.from(widget.items);
@@ -188,14 +193,23 @@ class _SearchableDropdownState extends State<SearchableDropdown>
   @override
   Future<void> openMenu() async {
     if (!widget.enabled || _isOpen) return;
-    setState(() => _isOpen = true);
+    // Open immediately; show the panel loader until remote data or [isLoading]
+    // arrives so a slow fetch does not look like a frozen tap.
+    setState(() {
+      _isOpen = true;
+      _pendingOpenFetch =
+          widget.onSearch != null && _items.isEmpty && !widget.isLoading;
+    });
     await _onOpened();
   }
 
   @override
   void closeMenu() {
     if (!_isOpen) return;
-    setState(() => _isOpen = false);
+    setState(() {
+      _isOpen = false;
+      _pendingOpenFetch = false;
+    });
     _searchController.clear();
   }
 
@@ -225,17 +239,21 @@ class _SearchableDropdownState extends State<SearchableDropdown>
       if (online) {
         _searchController.clear();
         widget.onSearch!('');
-      } else if (_cache.isNotEmpty) {
-        setState(() => _items = _cache);
+        return;
       }
-    } else {
       setState(() {
-        _items = List.from(widget.items);
-        _cache = List.from(widget.items);
+        _pendingOpenFetch = false;
+        if (_cache.isNotEmpty) _items = _cache;
       });
-      if (_searchController.text.isNotEmpty) {
-        _localSearch(_searchController.text);
-      }
+      return;
+    }
+    setState(() {
+      _pendingOpenFetch = false;
+      _items = List.from(widget.items);
+      _cache = List.from(widget.items);
+    });
+    if (_searchController.text.isNotEmpty) {
+      _localSearch(_searchController.text);
     }
   }
 
@@ -274,7 +292,8 @@ class _SearchableDropdownState extends State<SearchableDropdown>
         enabled: widget.enabled,
         semanticsLabel: widget.semanticsLabel ?? widget.hintText,
         focusNode: widget.focusNode,
-        showLoadingSpinner: widget.isLoading && widget.items.isEmpty,
+        showLoadingSpinner:
+            (widget.isLoading || _pendingOpenFetch) && widget.items.isEmpty,
         onTap: _handleTriggerTap,
         child: _buildTriggerContent(resolved),
       ),
@@ -351,7 +370,7 @@ class _SearchableDropdownState extends State<SearchableDropdown>
       );
     }
 
-    if (widget.isLoading) {
+    if (widget.isLoading || _pendingOpenFetch) {
       return DropdownLoadingState(
         resolved: resolved,
         loadingText: widget.loadingText,

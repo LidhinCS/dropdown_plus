@@ -120,6 +120,8 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown>
   List<DropdownItem<dynamic>> _items = [];
   List<DropdownItem<dynamic>> _cache = [];
   bool _isOpen = false;
+  /// True after open while waiting for the first remote [items]/[isLoading].
+  bool _pendingOpenFetch = false;
   late List<DropdownItem<dynamic>> _selected;
   final TextEditingController _searchController = TextEditingController();
   late DebouncedCallback _debouncedSearch;
@@ -158,6 +160,9 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown>
         oldWidget.isLoading != widget.isLoading) {
       setState(() {
         _items = List.from(widget.items);
+        if (widget.items.isNotEmpty || widget.isLoading) {
+          _pendingOpenFetch = false;
+        }
         if (widget.items.isNotEmpty &&
             (_searchController.text.isEmpty || _cache.isEmpty)) {
           _cache = List.from(widget.items);
@@ -180,14 +185,21 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown>
   @override
   Future<void> openMenu() async {
     if (!widget.enabled || _isOpen) return;
-    setState(() => _isOpen = true);
+    setState(() {
+      _isOpen = true;
+      _pendingOpenFetch =
+          widget.onSearch != null && _items.isEmpty && !widget.isLoading;
+    });
     await _onOpened();
   }
 
   @override
   void closeMenu() {
     if (!_isOpen) return;
-    setState(() => _isOpen = false);
+    setState(() {
+      _isOpen = false;
+      _pendingOpenFetch = false;
+    });
     _searchController.clear();
   }
 
@@ -234,23 +246,30 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown>
   }
 
   Future<void> _onOpened() async {
-    if (_items.isNotEmpty) return;
+    if (_items.isNotEmpty) {
+      if (_pendingOpenFetch) setState(() => _pendingOpenFetch = false);
+      return;
+    }
     final online = await dropdownHasInternet(widget.checkInternetConnection);
     if (!mounted) return;
     if (widget.onSearch != null) {
       if (online) {
         widget.onSearch!('');
-      } else if (_cache.isNotEmpty) {
-        setState(() => _items = _cache);
+        return;
       }
-    } else {
       setState(() {
-        _items = List.from(widget.items);
-        _cache = List.from(widget.items);
+        _pendingOpenFetch = false;
+        if (_cache.isNotEmpty) _items = _cache;
       });
-      if (_searchController.text.isNotEmpty) {
-        _localSearch(_searchController.text);
-      }
+      return;
+    }
+    setState(() {
+      _pendingOpenFetch = false;
+      _items = List.from(widget.items);
+      _cache = List.from(widget.items);
+    });
+    if (_searchController.text.isNotEmpty) {
+      _localSearch(_searchController.text);
     }
   }
 
@@ -293,7 +312,8 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown>
         focusNode: widget.focusNode,
         width: widget.buttonWidth,
         height: widget.buttonHeight,
-        showLoadingSpinner: widget.isLoading && widget.items.isEmpty,
+        showLoadingSpinner:
+            (widget.isLoading || _pendingOpenFetch) && widget.items.isEmpty,
         onTap: _handleTriggerTap,
         child: _buildTriggerContent(resolved),
       ),
@@ -383,7 +403,7 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown>
       );
     }
 
-    if (widget.isLoading) {
+    if (widget.isLoading || _pendingOpenFetch) {
       return DropdownLoadingState(
         resolved: resolved,
         loadingText: widget.loadingText,
